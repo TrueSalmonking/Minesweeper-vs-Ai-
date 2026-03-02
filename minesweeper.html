@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Minesweeper: RL Tournament (Unleashed AI)</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #1e272e; color: white;
+            display: flex; flex-direction: column; align-items: center;
+            min-height: 100vh; margin: 0; padding: 20px 20px 60px 20px; box-sizing: border-box;
+        }
+
+        .rules-btn {
+            position: fixed; top: 20px; left: 20px;
+            background-color: #8e44ad; color: white; border: none;
+            padding: 10px 20px; border-radius: 5px; cursor: pointer; font-weight: bold;
+            z-index: 1000; transition: 0.2s; box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+        .rules-btn:hover { background-color: #9b59b6; }
+
+        h1 { margin: 0 0 5px 0; color: #f1c40f; text-align: center; }
+        
+        .scoreboard {
+            font-size: 1.5rem; font-weight: bold; background-color: #f39c12; color: #2c3e50;
+            padding: 10px 30px; border-radius: 30px; margin-bottom: 15px; text-align: center;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        }
+        .scoreboard span { color: #fff; background-color: #e74c3c; padding: 2px 10px; border-radius: 10px; }
+        .score-ai { background-color: #9b59b6 !important; }
+
+        .control-panel {
+            background-color: #2c3e50; padding: 15px 30px; border-radius: 10px;
+            margin-bottom: 20px; text-align: center; box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            width: 100%; max-width: 800px;
+        }
+
+        .timer { font-size: 1.5rem; font-weight: bold; color: #e74c3c; margin-bottom: 10px; }
+        
+        .btn-group { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-bottom: 10px; }
+        button {
+            padding: 10px 15px; font-size: 0.9rem; cursor: pointer; border: none;
+            border-radius: 5px; color: white; font-weight: bold; transition: 0.2s;
+        }
+        .btn-start { background-color: #3498db; } .btn-start:hover { background-color: #2980b9; }
+        .btn-skip { background-color: #e67e22; } .btn-skip:hover { background-color: #d35400; }
+        .btn-pause { background-color: #95a5a6; } .btn-pause:hover { background-color: #7f8c8d; }
+        .btn-hint { background-color: #f1c40f; color: black; border: 2px solid #f39c12; }
+        .btn-hint:hover { background-color: #f39c12; }
+        button:disabled { background-color: #555 !important; cursor: not-allowed; color: #888 !important; border-color: #555 !important; }
+
+        .game-container { display: flex; gap: 30px; justify-content: center; flex-wrap: wrap; }
+
+        .board-wrapper {
+            display: flex; flex-direction: column; align-items: center;
+            background-color: #2f3640; padding: 20px; border-radius: 10px;
+        }
+
+        .board-title { font-size: 1.1rem; margin-bottom: 5px; font-weight: bold; text-align: center;}
+        .stats-bar { font-size: 0.9rem; margin-bottom: 10px; display: flex; gap: 15px; background: #222f3e; padding: 5px 15px; border-radius: 20px; }
+        .board-status { margin-top: 10px; font-size: 1rem; min-height: 24px; font-weight: bold; text-align: center; }
+
+        .grid {
+            display: grid; grid-template-columns: repeat(16, 25px); grid-template-rows: repeat(16, 25px);
+            gap: 1px; background-color: #7f8c8d; border: 4px solid #34495e; user-select: none;
+        }
+
+        .cell {
+            width: 25px; height: 25px; background-color: #bdc3c7;
+            display: flex; justify-content: center; align-items: center;
+            font-weight: bold; cursor: pointer; font-size: 14px;
+        }
+        .cell:hover { background-color: #dfe4ea; }
+        .cell.revealed { background-color: #ecf0f1; cursor: pointer; } 
+        .cell.setup-mine { background-color: #34495e; color: #e74c3c; }
+        
+        .cell[data-val="1"] { color: blue; } .cell[data-val="2"] { color: green; }
+        .cell[data-val="3"] { color: red; } .cell[data-val="4"] { color: darkblue; }
+        .cell[data-val="5"] { color: brown; } .cell[data-val="6"] { color: teal; }
+
+        .cell.mine { background-color: #e74c3c; color: white; }
+        .cell.flag { background-color: #f1c40f; color: black; }
+
+        .p-color { color: #3498db; } .ai-color { color: #9b59b6; }
+
+        @keyframes blink-white { 0% { background-color: #ecf0f1; } 50% { background-color: #ffffff; box-shadow: inset 0 0 8px #95a5a6; } 100% { background-color: #ecf0f1; } }
+        .hint-ready { animation: blink-white 1s infinite; cursor: crosshair !important; border: 1px solid #f1c40f; }
+
+        @keyframes blink-green { 0% { background-color: #bdc3c7; } 50% { background-color: #2ecc71; box-shadow: 0 0 10px #2ecc71; } 100% { background-color: #bdc3c7; } }
+        .hint-target { animation: blink-green 1.5s infinite; }
+
+        .ai-chat-box {
+            margin-top: 20px; width: 100%; max-width: 800px; background-color: #000;
+            color: #0f0; font-family: monospace; padding: 15px; border-radius: 5px;
+            box-sizing: border-box; display: none; border: 1px solid #333;
+        }
+        .ai-chat-box p { margin: 5px 0; font-size: 0.9rem; }
+        .ai-1 { color: #ff4757; } .ai-2 { color: #3742fa; } .ai-rl { color: #e1b12c; }
+
+        .modal {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(0,0,0,0.8); z-index: 2000; justify-content: center; align-items: center;
+        }
+        .modal-content {
+            background-color: #2c3e50; padding: 30px; border-radius: 10px; max-width: 600px; width: 90%;
+            color: white; line-height: 1.6; position: relative; box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+        }
+        .modal-content h2 { color: #f1c40f; margin-top: 0; border-bottom: 2px solid #34495e; padding-bottom: 10px; }
+        .close-btn { position: absolute; top: 15px; right: 20px; font-size: 1.5rem; font-weight: bold; cursor: pointer; color: #e74c3c; transition: 0.2s; }
+        .close-btn:hover { color: #c0392b; }
+        .rule-list { margin: 0; padding-left: 20px; }
+        .rule-list li { margin-bottom: 10px; }
+        .highlight { color: #2ecc71; font-weight: bold; }
+        .danger { color: #e74c3c; font-weight: bold; }
+
+    </style>
+</head>
+<body>
+
+    <button class="rules-btn" onclick="toggleRules(true)">📖 กติกา</button>
+
+    <div id="rules-modal" class="modal">
+        <div class="modal-content">
+            <span class="close-btn" onclick="toggleRules(false)">&times;</span>
+            <h2>📖 กติกา Minesweeper: RL Tournament</h2>
+            <ul class="rule-list">
+                <li><span class="highlight">ทัวร์นาเมนต์ (First to 5):</span> ฝ่ายไหนได้รับชัยชนะครบ 5 แต้มก่อน จะเป็นผู้ชนะในแมตช์นี้ (เสมอไม่ได้แต้ม)</li>
+                <li><span class="highlight">กฎจำกัดความโลภ:</span> AI ไม่สามารถวางระเบิดกระจุกตัวเกิน 6 ลูก ในพื้นที่ขนาด 4x4 ช่องได้</li>
+                <li><span class="danger">ความไร้ปรานีของ AI (Unleashed):</span> ความแม่นยำของ AI จะเพิ่มขึ้นเรื่อยๆ และค่าการสุ่มเดา (Epsilon) จะลดลงจนเข้าใกล้ 0% ในช่วงท้ายเกม AI จะนำข้อมูลของคุณมาใช้ดักทางแบบ 100%</li>
+                <li><span class="highlight">ล้างสมอง AI:</span> เมื่อมีผู้ชนะครบ 5 แต้ม และกดปุ่มเริ่มเกมใหม่ ระบบจะล้างความจำของ AI คืนค่าเริ่มต้นทั้งหมด</li>
+                <li><span class="highlight">ชีวิตและคำใบ้:</span> มี 2 ชีวิต (ฟื้นฟูใหม่ทุกรอบ), คำใบ้สะสมต่อเนื่อง ต้องการ 100 ช่องเพื่อเพิ่มชาร์จ, มีระบบ Chording และเปิด 5 ช่องแรกให้ฟรี</li>
+            </ul>
+        </div>
+    </div>
+
+    <h1>Minesweeper: RL Tournament</h1>
+    
+    <div class="scoreboard">
+        🏆 คะแนน: คุณ <span id="p-score">0</span> - <span id="a-score" class="score-ai">0</span> AI
+    </div>
+
+    <div class="control-panel">
+        <div id="instruction">กด "เริ่มรอบที่ 1" เพื่อเข้าสู่เฟสวางระเบิด (3 นาที)</div>
+        <div class="timer" id="timer-display">00:00</div>
+        
+        <div class="btn-group">
+            <button id="btn-start" class="btn-start" onclick="startSetupPhase()">▶ เริ่มรอบที่ 1 (เฟส 1)</button>
+            <button id="btn-skip" class="btn-skip" onclick="forceStartPhase2()" disabled>⏭ จบเฟส 1 ทันที</button>
+            <button id="btn-pause" class="btn-pause" onclick="togglePause()" disabled>⏸ หยุดชั่วคราว</button>
+        </div>
+        <div class="btn-group">
+            <button id="btn-hint" class="btn-hint" onclick="toggleHintMode()" disabled>💡 ใช้คำใบ้ (1)</button>
+        </div>
+    </div>
+
+    <div class="game-container">
+        <div class="board-wrapper">
+            <div class="board-title p-color">กระดานของคุณ</div>
+            <div class="stats-bar">
+                <span id="p-lives-ui">❤️❤️</span>
+                <span id="p-hint-ui">💡: 1 (0/100)</span>
+            </div>
+            <div id="player-grid" class="grid"></div>
+            <div class="board-status" id="player-status">-</div>
+        </div>
+
+        <div class="board-wrapper">
+            <div class="board-title ai-color">กระดานของ AI</div>
+            <div class="stats-bar">
+                <span id="a-lives-ui">❤️❤️</span>
+                <span id="a-hint-ui">💡: 1 (0/100)</span>
+            </div>
+            <div id="ai-grid" class="grid"></div>
+            <div class="board-status" id="ai-status">-</div>
+        </div>
+    </div>
+
+    <div id="ai-chat" class="ai-chat-box"><div id="chat-content"></div></div>
+
+    <script>
+        const ROWS = 16; const COLS = 16; const MAX_MINES = 40; const SETUP_TIME = 180;
+        const HINT_THRESHOLD = 100;
+        const WIN_SCORE = 5; 
+        const MAX_MINES_PER_ZONE = 6; 
+        
+        let pGrid = [], aGrid = [];
+        let pState = 'IDLE', aState = 'IDLE'; 
+        let phase = 'IDLE'; 
+        let isPaused = false; let bombsPlaced = 0; let roundCount = 1;
+        let pScore = 0, aScore = 0;
+        let setupTimerInt; let timeLeft = 0; let aiTimer;
+
+        let pLives = 2, aLives = 2; let pHints = 1, aHints = 1; let pRevealCount = 0, aRevealCount = 0;
+        let isHintMode = false; let avgPlayerSpeed = 800; let pClickTimes = []; let lastClickTime = 0;
+
+        // ================= REINFORCEMENT LEARNING ENGINE =================
+        let epsilon = 0.8; // ค่าตั้งต้นของการ Explore (สุ่ม)
+        const learningRate = 0.2; 
+        
+        let qTablePlanter = Array(16).fill(0); 
+        let qTableSweeper = [0, 0, 0]; 
+
+        function getZoneId(r, c) { return Math.floor(r / 4) * 4 + Math.floor(c / 4); }
+        function getSweeperStateId(gridData, r, c) {
+            let isBordering = false;
+            for(let x=-1; x<=1; x++) for(let y=-1; y<=1; y++) {
+                if(x===0&&y===0) continue;
+                let nr = r+x, nc = c+y;
+                if(nr>=0 && nr<ROWS && nc>=0 && nc<COLS && gridData[nr][nc].revealed) isBordering = true;
+            }
+            if(isBordering) return 1; 
+            if(r===0 || r===ROWS-1 || c===0 || c===COLS-1) return 0; 
+            return 2; 
+        }
+        function updateQValue(qArray, index, reward) { qArray[index] = qArray[index] + learningRate * (reward - qArray[index]); }
+        
+        function preTrainAI() {
+            for(let i=0; i<100; i++) {
+                updateQValue(qTablePlanter, Math.floor(Math.random()*16), (Math.random()*10)-5);
+                updateQValue(qTableSweeper, 0, 5); updateQValue(qTableSweeper, 1, 2); updateQValue(qTableSweeper, 2, -2); 
+            }
+        }
+        preTrainAI(); 
+
+        function resetRLData() {
+            epsilon = 0.8;
+            qTablePlanter = Array(16).fill(0);
+            qTableSweeper = [0, 0, 0];
+            pClickTimes = [];
+            avgPlayerSpeed = 800;
+            preTrainAI();
+        }
+        // =================================================================
+
+        const pGridEl = document.getElementById('player-grid'); const aGridEl = document.getElementById('ai-grid');
+        const pStatusEl = document.getElementById('player-status'); const aStatusEl = document.getElementById('ai-status');
+        const timerEl = document.getElementById('timer-display'); const instructionEl = document.getElementById('instruction');
+        const btnStart = document.getElementById('btn-start'); const btnSkip = document.getElementById('btn-skip'); 
+        const btnPause = document.getElementById('btn-pause'); const btnHint = document.getElementById('btn-hint');
+        const chatBox = document.getElementById('ai-chat'); const chatContent = document.getElementById('chat-content');
+        const pLivesUi = document.getElementById('p-lives-ui'); const pHintUi = document.getElementById('p-hint-ui');
+        const aLivesUi = document.getElementById('a-lives-ui'); const aHintUi = document.getElementById('a-hint-ui');
+        const rulesModal = document.getElementById('rules-modal');
+
+        function toggleRules(show) { rulesModal.style.display = show ? 'flex' : 'none'; }
+
+        function createEmptyGrid() {
+            let grid = [];
+            for (let i = 0; i < ROWS; i++) {
+                let row = [];
+                for (let j = 0; j < COLS; j++) row.push({ isMine: false, revealed: false, flagged: false, neighborMines: 0 });
+                grid.push(row);
+            }
+            return grid;
+        }
+
+        function renderGrid(gridData, elementId, isPlayerGrid) {
+            const el = document.getElementById(elementId); el.innerHTML = '';
+            for (let i = 0; i < ROWS; i++) {
+                for (let j = 0; j < COLS; j++) {
+                    const cell = document.createElement('div');
+                    cell.classList.add('cell'); cell.dataset.r = i; cell.dataset.c = j;
+                    cell.addEventListener('click', () => handleLeftClick(isPlayerGrid, i, j));
+                    cell.addEventListener('contextmenu', (e) => handleRightClick(e, isPlayerGrid, i, j));
+                    el.appendChild(cell);
+                }
+            }
+        }
+
+        function getCellEl(elementId, r, c) { return document.getElementById(elementId).children[r * COLS + c]; }
+
+        function updateStatsUI() {
+            pLivesUi.innerText = "❤️".repeat(pLives) + "🖤".repeat(2 - pLives);
+            aLivesUi.innerText = "❤️".repeat(aLives) + "🖤".repeat(2 - aLives);
+            pHintUi.innerText = `💡: ${pHints} (${pRevealCount}/${HINT_THRESHOLD})`;
+            aHintUi.innerText = `💡: ${aHints} (${aRevealCount}/${HINT_THRESHOLD})`;
+            
+            if (phase === 'PLAYING') {
+                btnHint.disabled = pHints <= 0 || pState !== 'PLAYING';
+                btnHint.innerText = `💡 ใช้คำใบ้ (${pHints})`;
+            }
+        }
+
+        function startSetupPhase() {
+            if (pScore >= WIN_SCORE || aScore >= WIN_SCORE) {
+                pScore = 0; aScore = 0; roundCount = 1;
+                document.getElementById('p-score').innerText = pScore;
+                document.getElementById('a-score').innerText = aScore;
+                resetRLData(); 
+            }
+
+            phase = 'SETUP'; isPaused = false; pState = 'WAITING'; aState = 'WAITING';
+            bombsPlaced = 0; timeLeft = SETUP_TIME; isHintMode = false;
+            
+            pLives = 2; aLives = 2;
+            
+            if (roundCount === 1) {
+                pHints = 1; aHints = 1; pRevealCount = 0; aRevealCount = 0;
+            }
+            
+            clearInterval(setupTimerInt); clearTimeout(aiTimer); chatBox.style.display = 'none';
+            pGrid = createEmptyGrid(); aGrid = createEmptyGrid();
+            renderGrid(pGrid, 'player-grid', true); renderGrid(aGrid, 'ai-grid', false);
+            updateStatsUI();
+
+            instructionEl.innerText = `เฟส 1: รอบที่ ${roundCount} - วางระเบิดดัก AI ให้ครบ 40 ลูก (❤️ ฟื้นฟูชีวิตเต็ม)`;
+            btnStart.disabled = true; btnSkip.disabled = false; btnPause.disabled = false; btnHint.disabled = true;
+            btnPause.innerText = "⏸ หยุดชั่วคราว";
+
+            pStatusEl.innerText = "AI กำลังใช้ RL วางระเบิด..."; pStatusEl.style.color = "#bdc3c7";
+            aStatusEl.innerText = `วางระเบิด: 0 / ${MAX_MINES}`; aStatusEl.style.color = "#bdc3c7";
+
+            aiPlaceSmartMinesRL(); 
+
+            updateTimerDisplay();
+            setupTimerInt = setInterval(() => {
+                if(isPaused) return;
+                timeLeft--; updateTimerDisplay();
+                if (timeLeft <= 0) forceStartPhase2();
+            }, 1000);
+        }
+
+        function togglePause() {
+            if(phase === 'IDLE' || phase === 'END') return;
+            isPaused = !isPaused;
+            btnPause.innerText = isPaused ? "▶ ดำเนินการต่อ" : "⏸ หยุดชั่วคราว";
+            if(isPaused) timerEl.innerText = "PAUSED";
+            else { updateTimerDisplay(); if(phase === 'PLAYING') aiProcessNextMove(); }
+        }
+
+        function forceStartPhase2() {
+            if(phase !== 'SETUP') return;
+            clearInterval(setupTimerInt);
+            let remaining = MAX_MINES - bombsPlaced;
+            if(remaining > 0) placeRandomMines(aGrid, remaining, false);
+            startRacingPhase();
+        }
+
+        function aiPlaceSmartMinesRL() {
+            let placed = 0;
+            let availableCells = [];
+            let zoneMineCount = Array(16).fill(0); 
+            
+            for(let r=0; r<ROWS; r++) for(let c=0; c<COLS; c++) availableCells.push({r, c});
+            
+            while(placed < MAX_MINES && availableCells.length > 0) {
+                let chosenIndex;
+                if (Math.random() < epsilon) {
+                    chosenIndex = Math.floor(Math.random() * availableCells.length);
+                } else {
+                    availableCells.sort((a,b) => qTablePlanter[getZoneId(b.r, b.c)] - qTablePlanter[getZoneId(a.r, a.c)]);
+                    chosenIndex = Math.floor(Math.random() * Math.min(5, availableCells.length));
+                }
+
+                let cell = availableCells[chosenIndex];
+                let zId = getZoneId(cell.r, cell.c);
+                
+                if (!pGrid[cell.r][cell.c].isMine && zoneMineCount[zId] < MAX_MINES_PER_ZONE) {
+                    pGrid[cell.r][cell.c].isMine = true;
+                    zoneMineCount[zId]++;
+                    placed++;
+                }
+                availableCells.splice(chosenIndex, 1);
+            }
+
+            if (placed < MAX_MINES) {
+                let emptyCells = [];
+                for(let r=0; r<ROWS; r++) for(let c=0; c<COLS; c++) if(!pGrid[r][c].isMine) emptyCells.push({r,c});
+                while(placed < MAX_MINES && emptyCells.length > 0) {
+                    let idx = Math.floor(Math.random() * emptyCells.length);
+                    pGrid[emptyCells[idx].r][emptyCells[idx].c].isMine = true;
+                    placed++; emptyCells.splice(idx, 1);
+                }
+            }
+            pStatusEl.innerText = "AI วางระเบิดเสร็จแล้ว!";
+        }
+
+        function placeRandomMines(gridData, count, isForPlayerGrid) {
+            let placed = 0;
+            while (placed < count) {
+                let r = Math.floor(Math.random() * ROWS), c = Math.floor(Math.random() * COLS);
+                if (!gridData[r][c].isMine) {
+                    gridData[r][c].isMine = true; placed++;
+                    if(!isForPlayerGrid) {
+                        let cell = getCellEl('ai-grid', r, c);
+                        cell.classList.add('setup-mine'); cell.innerHTML = '💣';
+                        bombsPlaced++;
+                    }
+                }
+            }
+            if(!isForPlayerGrid) aStatusEl.innerText = `วางระเบิด: ${bombsPlaced} / ${MAX_MINES}`;
+        }
+
+        function updateTimerDisplay() {
+            if(phase === 'PLAYING') { timerEl.innerText = "FIGHT!"; return; }
+            let m = Math.floor(timeLeft / 60).toString().padStart(2, '0');
+            let s = (timeLeft % 60).toString().padStart(2, '0');
+            timerEl.innerText = `${m}:${s}`;
+        }
+
+        function toggleHintMode() {
+            if (pHints <= 0 || phase !== 'PLAYING' || isPaused || pState !== 'PLAYING') return;
+            isHintMode = !isHintMode;
+            
+            for(let r=0; r<ROWS; r++) {
+                for(let c=0; c<COLS; c++) {
+                    if (pGrid[r][c].revealed) {
+                        let cell = getCellEl('player-grid', r, c);
+                        if(isHintMode) cell.classList.add('hint-ready');
+                        else cell.classList.remove('hint-ready');
+                    }
+                }
+            }
+            btnHint.innerText = isHintMode ? "❌ ยกเลิกคำใบ้" : `💡 ใช้คำใบ้ (${pHints})`;
+        }
+
+        function handleLeftClick(isPlayerGrid, r, c) {
+            if (isPaused) return;
+
+            if (phase === 'SETUP') {
+                if (!isPlayerGrid) {
+                    let cell = getCellEl('ai-grid', r, c);
+                    if (aGrid[r][c].isMine) {
+                        aGrid[r][c].isMine = false; bombsPlaced--;
+                        cell.classList.remove('setup-mine'); cell.innerHTML = '';
+                    } else if (bombsPlaced < MAX_MINES) {
+                        aGrid[r][c].isMine = true; bombsPlaced++;
+                        cell.classList.add('setup-mine'); cell.innerHTML = '💣';
+                    }
+                    aStatusEl.innerText = `วางระเบิด: ${bombsPlaced} / ${MAX_MINES}`;
+                }
+                return; 
+            }
+
+            if (phase !== 'PLAYING' || !isPlayerGrid || pState !== 'PLAYING') return;
+            
+            let cellData = pGrid[r][c];
+
+            if (isHintMode) {
+                if (!cellData.revealed) return; 
+                let safeNeighbors = [];
+                for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) {
+                    let nr = r + x, nc = c + y;
+                    if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && !pGrid[nr][nc].revealed && !pGrid[nr][nc].flagged && !pGrid[nr][nc].isMine) {
+                        safeNeighbors.push({r: nr, c: nc});
+                    }
+                }
+                
+                if (safeNeighbors.length > 0) {
+                    let target = safeNeighbors[Math.floor(Math.random() * safeNeighbors.length)];
+                    let tCell = getCellEl('player-grid', target.r, target.c);
+                    tCell.classList.add('hint-target'); 
+                    pHints--; isHintMode = false; updateStatsUI();
+                    
+                    updateQValue(qTablePlanter, getZoneId(target.r, target.c), 10); 
+                    
+                    for(let i=0; i<ROWS; i++) for(let j=0; j<COLS; j++) {
+                        let el = getCellEl('player-grid', i, j); el.classList.remove('hint-ready');
+                    }
+                } else {
+                    pStatusEl.innerText = "รอบๆ ไม่มีที่ปลอดภัยให้ใบ้!"; pStatusEl.style.color = "#f1c40f";
+                    setTimeout(()=> { pStatusEl.innerText = "ลุยต่อ!"; pStatusEl.style.color = "#3498db"; }, 2000);
+                }
+                return;
+            }
+
+            let now = Date.now();
+            if(lastClickTime > 0) {
+                pClickTimes.push(now - lastClickTime);
+                if(pClickTimes.length > 20) pClickTimes.shift();
+                avgPlayerSpeed = pClickTimes.reduce((a,b)=>a+b, 0) / pClickTimes.length;
+                if(avgPlayerSpeed < 300) avgPlayerSpeed = 300;
+                if(avgPlayerSpeed > 1500) avgPlayerSpeed = 1500;
+            }
+            lastClickTime = now;
+
+            if (cellData.revealed && cellData.neighborMines > 0) {
+                let flags = 0; let hiddenNeighbors = [];
+                for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) {
+                    let nr = r + x, nc = c + y;
+                    if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
+                        if (pGrid[nr][nc].flagged) flags++;
+                        else if (!pGrid[nr][nc].revealed) hiddenNeighbors.push({r: nr, c: nc});
+                    }
+                }
+
+                if (flags === cellData.neighborMines) {
+                    for (let hn of hiddenNeighbors) {
+                        if (pGrid[hn.r][hn.c].isMine) {
+                            processHitMine(true, hn.r, hn.c);
+                            break; 
+                        } else {
+                            doRevealCell(pGrid, 'player-grid', hn.r, hn.c, true);
+                        }
+                    }
+                    checkBoardClear(true);
+                }
+                return;
+            }
+
+            if (cellData.revealed || cellData.flagged) return;
+            let cell = getCellEl('player-grid', r, c);
+            cell.classList.remove('hint-target'); 
+
+            if (cellData.isMine) processHitMine(true, r, c);
+            else { doRevealCell(pGrid, 'player-grid', r, c, true); checkBoardClear(true); }
+        }
+
+        function processHitMine(isPlayer, r, c) {
+            let grid = isPlayer ? pGrid : aGrid;
+            let lives = isPlayer ? pLives : aLives;
+            let el = getCellEl(isPlayer ? 'player-grid' : 'ai-grid', r, c);
+            
+            el.classList.add('mine'); el.innerHTML = '💥';
+            if (isPlayer) updateQValue(qTablePlanter, getZoneId(r, c), 30); 
+            
+            if (lives > 1) {
+                if (isPlayer) { pLives--; pState = 'RECOVERING'; updateStatsUI(); pStatusEl.innerText = "-1 ชีวิต"; pStatusEl.style.color = "#e67e22"; }
+                else { 
+                    aLives--; aState = 'RECOVERING'; updateStatsUI(); aStatusEl.innerText = "AI พลาด! -1 ชีวิต"; aStatusEl.style.color = "#e67e22"; 
+                    updateQValue(qTableSweeper, getSweeperStateId(aGrid, r, c), -50); 
+                }
+                
+                setTimeout(() => {
+                    if (phase !== 'PLAYING') return; 
+                    el.classList.remove('mine'); el.classList.add('flag'); el.innerHTML = '🚩';
+                    grid[r][c].flagged = true;
+                    if (isPlayer) { pState = 'PLAYING'; pStatusEl.innerText = "ลุยต่อ ระวังตัวด้วย!"; pStatusEl.style.color = "#3498db"; checkBoardClear(true); } 
+                    else { aState = 'PLAYING'; aStatusEl.innerText = "AI กำลังเล่น..."; aStatusEl.style.color = "#9b59b6"; checkBoardClear(false); aiProcessNextMove(); }
+                }, 1000);
+
+            } else {
+                if (isPlayer) {
+                    updateQValue(qTablePlanter, getZoneId(r, c), 100); 
+                    pLives = 0; pState = 'LOST'; aState = 'WON'; updateStatsUI();
+                    pStatusEl.innerText = "แพ้แล้ว 💀"; pStatusEl.style.color = "#e74c3c";
+                    endRound("AI", false);
+                } else {
+                    updateQValue(qTableSweeper, getSweeperStateId(aGrid, r, c), -100); 
+                    aLives = 0; aState = 'LOST'; pState = 'WON'; updateStatsUI();
+                    aStatusEl.innerText = "ตายแล้ว 💀"; aStatusEl.style.color = "#e74c3c";
+                    endRound("PLAYER", false);
+                }
+            }
+        }
+
+        function handleRightClick(e, isPlayerGrid, r, c) {
+            e.preventDefault();
+            if (phase !== 'PLAYING' || isPaused) return;
+            if (isPlayerGrid && pState === 'PLAYING' && !pGrid[r][c].revealed) {
+                let cell = getCellEl('player-grid', r, c);
+                pGrid[r][c].flagged = !pGrid[r][c].flagged;
+                cell.classList.remove('hint-target');
+                if(pGrid[r][c].flagged) { cell.classList.add('flag'); cell.innerHTML = '🚩'; } 
+                else { cell.classList.remove('flag'); cell.innerHTML = ''; }
+            }
+        }
+
+        function autoRevealStartGroup(gridData, elementId, isPlayer) {
+            let safeCells = [];
+            for (let r=0; r<ROWS; r++) for (let c=0; c<COLS; c++) if (!gridData[r][c].isMine) safeCells.push({r, c});
+            if (safeCells.length === 0) return;
+
+            let startCell = safeCells[Math.floor(Math.random() * safeCells.length)];
+            let queue = [startCell]; let visited = Array(ROWS).fill().map(() => Array(COLS).fill(false));
+            visited[startCell.r][startCell.c] = true; let groupToReveal = [];
+
+            let head = 0;
+            while (head < queue.length && groupToReveal.length < 5) {
+                let curr = queue[head++]; groupToReveal.push(curr);
+                let dirs = [[-1,0], [1,0], [0,-1], [0,1]]; dirs.sort(() => Math.random() - 0.5); 
+                for (let d of dirs) {
+                    let nr = curr.r + d[0], nc = curr.c + d[1];
+                    if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && !gridData[nr][nc].isMine && !visited[nr][nc]) {
+                        visited[nr][nc] = true; queue.push({r: nr, c: nc});
+                    }
+                }
+            }
+            for (let cell of groupToReveal) doRevealCell(gridData, elementId, cell.r, cell.c, isPlayer);
+        }
+
+        function startRacingPhase() {
+            phase = 'PLAYING'; pState = 'PLAYING'; aState = 'PLAYING';
+            btnSkip.disabled = true; updateStatsUI();
+            instructionEl.innerText = "เฟส 2: แข่งหาระเบิด! ใครตายก่อน = เสียแต้ม";
+            updateTimerDisplay(); lastClickTime = Date.now();
+
+            for (let i = 0; i < ROWS; i++) for (let j = 0; j < COLS; j++) {
+                let cell = getCellEl('ai-grid', i, j); cell.classList.remove('setup-mine'); cell.innerHTML = '';
+            }
+
+            calculateNumbers(pGrid); calculateNumbers(aGrid);
+            autoRevealStartGroup(pGrid, 'player-grid', true); autoRevealStartGroup(aGrid, 'ai-grid', false);
+            updateStatsUI(); 
+
+            pStatusEl.innerText = "ตาของคุณ ลุยเลย!"; pStatusEl.style.color = "#3498db";
+            aStatusEl.innerText = "AI 2 กำลังกู้ระเบิด..."; aStatusEl.style.color = "#9b59b6";
+
+            aiProcessNextMove();
+        }
+
+        function calculateNumbers(gridData) {
+            for (let i = 0; i < ROWS; i++) for (let j = 0; j < COLS; j++) {
+                if (gridData[i][j].isMine) continue;
+                let count = 0;
+                for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) {
+                    let ni = i + x, nj = j + y;
+                    if (ni >= 0 && ni < ROWS && nj >= 0 && nj < COLS && gridData[ni][nj].isMine) count++;
+                }
+                gridData[i][j].neighborMines = count;
+            }
+        }
+
+        function doRevealCell(gridData, elementId, r, c, isPlayer) {
+            if (r < 0 || r >= ROWS || c < 0 || c >= COLS || gridData[r][c].revealed || gridData[r][c].flagged) return;
+            gridData[r][c].revealed = true;
+            let cell = getCellEl(elementId, r, c);
+            cell.classList.add('revealed'); cell.classList.remove('hint-target');
+
+            if (isPlayer) {
+                pRevealCount++; if (pRevealCount >= HINT_THRESHOLD) { pHints++; pRevealCount -= HINT_THRESHOLD; }
+                updateStatsUI();
+            } else {
+                aRevealCount++; if (aRevealCount >= HINT_THRESHOLD) { aHints++; aRevealCount -= HINT_THRESHOLD; }
+                updateStatsUI();
+            }
+
+            if (gridData[r][c].neighborMines > 0) {
+                cell.innerText = gridData[r][c].neighborMines; cell.dataset.val = gridData[r][c].neighborMines;
+            } else {
+                for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) doRevealCell(gridData, elementId, r + x, c + y, isPlayer);
+            }
+        }
+
+        function checkBoardClear(isPlayer) {
+            let gridData = isPlayer ? pGrid : aGrid; let unrevealedSafe = 0;
+            for (let i = 0; i < ROWS; i++) for (let j = 0; j < COLS; j++) {
+                if (!gridData[i][j].isMine && !gridData[i][j].revealed) unrevealedSafe++;
+            }
+            if (unrevealedSafe === 0) {
+                if (isPlayer && pState !== 'WON') { 
+                    pState = 'WON'; pStatusEl.innerText = "รอดตาย! รอ AI..."; pStatusEl.style.color = "#2ecc71"; 
+                    for(let r=0; r<ROWS; r++) for(let c=0; c<COLS; c++) updateQValue(qTablePlanter, getZoneId(r, c), -50); 
+                } 
+                else if (!isPlayer && aState !== 'WON') { aState = 'WON'; aStatusEl.innerText = "AI รอดตาย! รอคุณ..."; aStatusEl.style.color = "#2ecc71"; }
+                updateStatsUI();
+                if (pState === 'WON' && aState === 'WON') endRound("DRAW", true);
+            }
+        }
+
+        function aiProcessNextMove() {
+            if (phase !== 'PLAYING' || aState !== 'PLAYING') return;
+            if (isPaused) { aiTimer = setTimeout(aiProcessNextMove, 500); return; }
+
+            let madeMove = false; let unrevealed = []; let borders = [];
+
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    if (!aGrid[r][c].revealed && !aGrid[r][c].flagged) unrevealed.push({r, c});
+                    if (aGrid[r][c].revealed && aGrid[r][c].neighborMines > 0) borders.push({r, c, val: aGrid[r][c].neighborMines});
+                }
+            }
+
+            if (borders.length === 0 && unrevealed.length > 0) {
+                let r = Math.floor(ROWS/2); let c = Math.floor(COLS/2);
+                if(aGrid[r][c].revealed) { let g = unrevealed[Math.floor(Math.random() * unrevealed.length)]; r = g.r; c = g.c; }
+                aiExecuteClickRL(r, c); return; 
+            }
+
+            for (let cell of borders) {
+                let hidden = []; let flags = 0;
+                for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) {
+                    if (x === 0 && y === 0) continue;
+                    let nr = cell.r + x, nc = cell.c + y;
+                    if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && !aGrid[nr][nc].revealed && !aGrid[nr][nc].flagged) hidden.push({r: nr, c: nc});
+                    if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && aGrid[nr][nc].flagged) flags++;
+                }
+
+                if (hidden.length > 0 && cell.val === flags + hidden.length) {
+                    let h = hidden[0]; aGrid[h.r][h.c].flagged = true;
+                    let el = getCellEl('ai-grid', h.r, h.c); el.classList.add('flag'); el.innerHTML = '🚩';
+                    madeMove = true; break;
+                }
+                
+                if (!madeMove && hidden.length > 0 && cell.val === flags) {
+                    aiExecuteClickRL(hidden[0].r, hidden[0].c); madeMove = true; break;
+                }
+            }
+
+            if (!madeMove && unrevealed.length > 0) {
+                if (aHints > 0) {
+                    let safeHints = unrevealed.filter(c => !aGrid[c.r][c.c].isMine && borders.some(b => Math.abs(b.r-c.r)<=1 && Math.abs(b.c-c.c)<=1));
+                    if (safeHints.length > 0) {
+                        let target = safeHints[Math.floor(Math.random() * safeHints.length)];
+                        aHints--; updateStatsUI();
+                        let cell = getCellEl('ai-grid', target.r, target.c); cell.classList.add('hint-target'); 
+                        madeMove = true;
+                        setTimeout(() => { if(aState === 'PLAYING') aiExecuteClickRL(target.r, target.c); }, 800);
+                        return; 
+                    }
+                }
+
+                if (!madeMove) {
+                    let guessIndex;
+                    if(Math.random() < epsilon) {
+                        guessIndex = Math.floor(Math.random() * unrevealed.length); 
+                    } else {
+                        unrevealed.sort((a,b) => qTableSweeper[getSweeperStateId(aGrid, b.r, b.c)] - qTableSweeper[getSweeperStateId(aGrid, a.r, a.c)]);
+                        guessIndex = 0; 
+                    }
+                    let guess = unrevealed[guessIndex];
+                    aiExecuteClickRL(guess.r, guess.c);
+                }
+            }
+
+            if (aState === 'PLAYING' && phase === 'PLAYING') aiTimer = setTimeout(aiProcessNextMove, avgPlayerSpeed);
+        }
+
+        function aiExecuteClickRL(r, c) {
+            let sId = getSweeperStateId(aGrid, r, c);
+            if (aGrid[r][c].isMine) {
+                updateQValue(qTableSweeper, sId, -100); 
+                processHitMine(false, r, c);
+            } else {
+                updateQValue(qTableSweeper, sId, 10);
+                doRevealCell(aGrid, 'ai-grid', r, c, false); checkBoardClear(false);
+            }
+            if (aState === 'PLAYING' && phase === 'PLAYING') aiTimer = setTimeout(aiProcessNextMove, avgPlayerSpeed);
+        }
+
+        function endRound(winner, isDraw = false) {
+            phase = 'END'; clearTimer(); 
+            showAllMines(pGrid, 'player-grid'); showAllMines(aGrid, 'ai-grid');
+            btnHint.disabled = true; btnStart.disabled = false; btnPause.disabled = true; btnSkip.disabled = true;
+            
+            // กฎใหม่: ลดค่าสุ่มลงทีละ 10% จนสามารถเข้าใกล้ 0 ได้อย่างไร้ขีดจำกัด
+            epsilon = epsilon * 0.90;
+
+            if (!isDraw) {
+                if (winner === 'PLAYER') { pScore++; timerEl.innerText = "🎉 คุณชนะรอบนี้! (+1 แต้ม)"; } 
+                else if (winner === 'AI') { aScore++; timerEl.innerText = "💀 AI ชนะรอบนี้! (+1 แต้ม)"; }
+                document.getElementById('p-score').innerText = pScore;
+                document.getElementById('a-score').innerText = aScore;
+            } else {
+                timerEl.innerText = "🤝 เสมอ! ไม่มีใครได้คะแนน";
+            }
+
+            if (pScore >= WIN_SCORE || aScore >= WIN_SCORE) {
+                let matchWinner = pScore >= WIN_SCORE ? "คุณ" : "AI";
+                timerEl.innerText = `🏆 ทัวร์นาเมนต์จบแล้ว! [ ${matchWinner} ] เป็นผู้ชนะ!`;
+                roundCount = 1; 
+                btnStart.innerText = "🔄 เริ่มทัวร์นาเมนต์ใหม่ (ล้างสมอง AI)";
+            } else {
+                roundCount++; 
+                btnStart.innerText = "▶ เริ่มรอบที่ " + roundCount;
+            }
+            generateAIChat();
+        }
+
+        function clearTimer() { clearInterval(setupTimerInt); clearTimeout(aiTimer); }
+
+        function showAllMines(gridData, elementId) {
+            for (let i = 0; i < ROWS; i++) for (let j = 0; j < COLS; j++) {
+                if (gridData[i][j].isMine && !gridData[i][j].flagged) {
+                    let cell = getCellEl(elementId, i, j);
+                    if (!cell.classList.contains('mine')) { cell.classList.add('mine'); cell.innerHTML = '💣'; }
+                }
+            }
+        }
+
+        function generateAIChat() {
+            chatBox.style.display = 'block'; chatContent.innerHTML = '';
+            
+            let maxZoneQ = -999; let bestZone = 0;
+            for(let i=0; i<16; i++) if(qTablePlanter[i] > maxZoneQ) { maxZoneQ = qTablePlanter[i]; bestZone = i; }
+            let zRow = Math.floor(bestZone/4); let zCol = bestZone % 4;
+            let zoneDesc = (zRow<2?"บน":"ล่าง") + (zCol<2?"ซ้าย":"ขวา");
+
+            let maxSweepQ = -999; let bestState = 0;
+            for(let i=0; i<3; i++) if(qTableSweeper[i] > maxSweepQ) { maxSweepQ = qTableSweeper[i]; bestState = i; }
+            let sweepDesc = ["ริมขอบกระดาน", "พื้นที่ติดกับตัวเลข", "พื้นที่โล่งแจ้ง"][bestState];
+
+            // แสดงค่าเปอร์เซ็นต์แบบมีทศนิยมเพื่อให้เห็นว่ามันลดลงเรื่อยๆ จนเข้าใกล้ศูนย์
+            let epPercent = (epsilon * 100).toFixed(1);
+
+            let msg1 = `<p><span class="ai-1">[AI-1: วางระเบิด]</span> โซนเป้าหมายที่ดีที่สุดตอนนี้คือ <b>${zoneDesc}</b> ฉันจะกระจายระเบิดดักไว้ที่นั่น (แต่ไม่เกิน 6 ลูก).</p>`;
+            let msg2 = `<p><span class="ai-2">[AI-2: เก็บกู้]</span> การเดาใน <b>${sweepDesc}</b> มีโอกาสรอดสูงสุด ฉันจะพยายามเดินเกมในจุดนั้น.</p>`;
+            let msgRL = `<p><span class="ai-rl">[RL Core]</span> อัตราการเดาสุ่ม (Epsilon) อยู่ที่: <b>${epPercent}%</b>.</p>`;
+            
+            chatContent.innerHTML = msg1 + msg2 + msgRL;
+        }
+
+    </script>
+</body>
+</html>
